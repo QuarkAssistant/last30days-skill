@@ -147,18 +147,42 @@ def _brave(query: str, date_range: tuple[str, str], api_key: str, count: int) ->
 
 
 def _exa(query: str, date_range: tuple[str, str], api_key: str, count: int) -> list[dict]:
+    items = _exa_request(query, date_range, api_key, count)
+
+    # Person/company profile pages are often evergreen and Exa may omit them
+    # when a published-date window is applied. Run a small profile-only pass
+    # without the freshness filter so identity lookups such as "Amanda Dong
+    # Google" can still anchor on the right LinkedIn profile, while posts and
+    # pulse articles remain date-bounded above.
+    profile_query = _profile_query(query)
+    if profile_query:
+        items = _dedupe_items(
+            _exa_request(profile_query, None, api_key, min(count, 4)) + items
+        )[:count]
+    return items
+
+
+def _exa_request(
+    query: str,
+    date_range: tuple[str, str] | None,
+    api_key: str,
+    count: int,
+) -> list[dict]:
+    payload = {
+        "query": query,
+        "type": "auto",
+        "numResults": count,
+        "includeDomains": ["linkedin.com"],
+        "contents": {"text": {"maxCharacters": 2000}},
+    }
+    if date_range:
+        payload["startPublishedDate"] = f"{date_range[0]}T00:00:00.000Z"
+        payload["endPublishedDate"] = f"{date_range[1]}T23:59:59.999Z"
+
     data = http.request(
         "POST", "https://api.exa.ai/search",
         headers={"x-api-key": api_key},
-        json_data={
-            "query": query,
-            "type": "auto",
-            "numResults": count,
-            "includeDomains": ["linkedin.com"],
-            "startPublishedDate": f"{date_range[0]}T00:00:00.000Z",
-            "endPublishedDate": f"{date_range[1]}T23:59:59.999Z",
-            "contents": {"text": {"maxCharacters": 2000}},
-        },
+        json_data=payload,
         timeout=15,
     )
     items = []
@@ -182,6 +206,39 @@ def _exa(query: str, date_range: tuple[str, str], api_key: str, count: int) -> l
             backend="Exa",
         ))
     return items
+
+
+def _profile_query(query: str) -> str:
+    cleaned = " ".join(str(query or "").split())
+    lower = cleaned.lower()
+    if "site:linkedin.com" in lower and "site:linkedin.com/in" not in lower:
+        return ""
+    base = cleaned.replace(LINKEDIN_SITE_FILTER, "").strip()
+    if not base:
+        return ""
+    if "site:linkedin.com/in" in lower and LINKEDIN_SITE_FILTER not in cleaned:
+        return cleaned
+    return f"{base} site:linkedin.com/in"
+
+
+def _dedupe_items(items: list[dict]) -> list[dict]:
+    seen: set[str] = set()
+    deduped: list[dict] = []
+    for item in items:
+        key = _canonical_url(item.get("url", ""))
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        deduped.append(item)
+    return deduped
+
+
+def _canonical_url(url: str) -> str:
+    parsed = urlparse(str(url or ""))
+    if not parsed.netloc:
+        return ""
+    path = parsed.path.rstrip("/").lower()
+    return f"{parsed.netloc.lower()}{path}"
 
 
 def _serper(query: str, date_range: tuple[str, str], api_key: str, count: int) -> list[dict]:

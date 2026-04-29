@@ -83,3 +83,43 @@ def test_normalize_linkedin_item():
     assert item.title == "OpenClaw on LinkedIn"
     assert item.container == "www.linkedin.com"
     assert item.metadata["linkedin_type"] == "post"
+
+
+@patch("lib.linkedin.http.request")
+def test_exa_search_adds_evergreen_profile_fallback(mock_request):
+    mock_request.side_effect = [
+        {
+            "results": [
+                {
+                    "title": "Recent but noisy Google post",
+                    "url": "https://www.linkedin.com/posts/google_recent-activity-123",
+                    "text": "A recent Google post that mentions Amanda as a first name only.",
+                    "publishedDate": "2026-04-20T00:00:00.000Z",
+                }
+            ]
+        },
+        {
+            "results": [
+                {
+                    "title": "Amanda Dong - sustainability | procurement & supply chain - LinkedIn",
+                    "url": "https://www.linkedin.com/in/amandamdong",
+                    "text": "Program Manager, Net Zero Supplier Sustainability at Google.",
+                }
+            ]
+        },
+    ]
+
+    items = linkedin._exa(
+        '"Amanda Dong" Google (site:linkedin.com/posts OR site:linkedin.com/pulse OR site:linkedin.com/in OR site:linkedin.com/company)',
+        ("2026-04-01", "2026-04-29"),
+        "dummy",
+        8,
+    )
+
+    assert len(items) == 2
+    assert items[0]["url"] == "https://www.linkedin.com/in/amandamdong"
+    assert items[0]["date"] is None
+    assert items[0]["metadata"]["linkedin_type"] == "profile"
+    assert "startPublishedDate" in mock_request.call_args_list[0].kwargs["json_data"]
+    assert "startPublishedDate" not in mock_request.call_args_list[1].kwargs["json_data"]
+    assert mock_request.call_args_list[1].kwargs["json_data"]["query"].endswith("site:linkedin.com/in")
