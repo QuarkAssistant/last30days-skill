@@ -21,6 +21,7 @@ from . import (
     grounding,
     hackernews,
     instagram,
+    linkedin,
     normalize,
     perplexity,
     pinterest,
@@ -58,6 +59,7 @@ SEARCH_ALIAS = {
     "bsky": "bluesky",
     "truth": "truthsocial",
     "web": "grounding",
+    "li": "linkedin",
     "xhs": "xiaohongshu",
     "xquik": "xquik",
 }
@@ -70,6 +72,7 @@ MOCK_AVAILABLE_SOURCES = [
     "youtube",
     "tiktok",
     "instagram",
+    "linkedin",
     "hackernews",
     "bluesky",
     "truthsocial",
@@ -111,7 +114,7 @@ def available_sources(config: dict[str, Any], requested_sources: list[str] | Non
     if env.is_truthsocial_available(config):
         available.append("truthsocial")
     if config.get("BRAVE_API_KEY") or config.get("EXA_API_KEY") or config.get("SERPER_API_KEY") or config.get("PARALLEL_API_KEY"):
-        available.append("grounding")
+        available.extend(["grounding", "linkedin"])
     # Perplexity Sonar: opt-in additive source via INCLUDE_SOURCES=perplexity
     include_sources = (config.get("INCLUDE_SOURCES") or "").lower().split(",")
     if config.get("OPENROUTER_API_KEY") and "perplexity" in include_sources:
@@ -195,9 +198,12 @@ def run(
         if requested_sources:
             available = [source for source in available if source in requested_sources]
     if web_backend == "none":
-        available = [s for s in available if s != "grounding"]
-    elif web_backend in ("brave", "exa", "serper") and "grounding" not in available:
-        available.append("grounding")
+        available = [s for s in available if s not in {"grounding", "linkedin"}]
+    elif web_backend in ("brave", "exa", "serper", "parallel"):
+        if "grounding" not in available:
+            available.append("grounding")
+        if "linkedin" not in available:
+            available.append("linkedin")
     if not available:
         raise RuntimeError("No sources are available for this run.")
 
@@ -852,6 +858,9 @@ def _retrieve_stream(
     if source == "grounding":
         return grounding.web_search(
             subquery.search_query, date_range, config, backend=web_backend)
+    if source == "linkedin":
+        return linkedin.search_linkedin(
+            subquery.search_query, date_range, config, backend=web_backend)
     if source == "reddit":
         # Use raw_topic so expand_reddit_queries() generates diverse variants
         # from the original user topic, not the planner's narrowed search_query.
@@ -1044,6 +1053,20 @@ def _mock_stream_results(source: str, subquery: schema.SubQuery) -> tuple[list[d
                 "engagement": {"likes": 200, "reposts": 35, "replies": 18, "quotes": 4},
                 "relevance": 0.79,
                 "why_relevant": "Mock X result",
+            }
+        ],
+        "linkedin": [
+            {
+                "id": "LI1",
+                "title": f"{subquery.search_query} discussion on LinkedIn",
+                "url": "https://www.linkedin.com/posts/example_mock-linkedin-result-activity-1",
+                "source_domain": "www.linkedin.com",
+                "snippet": f"Professional network discussion about {subquery.search_query}.",
+                "date": dates.get_date_range(3)[0],
+                "date_confidence": "med",
+                "relevance": 0.77,
+                "why_relevant": "Mock LinkedIn result",
+                "metadata": {"linkedin_type": "post", "backend": "mock"},
             }
         ],
         "grounding": [

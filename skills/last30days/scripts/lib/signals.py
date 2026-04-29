@@ -14,6 +14,7 @@ SOURCE_QUALITY = {
     "youtube": 0.85,
     "reddit": 0.6,
     "x": 0.68,
+    "linkedin": 0.72,
     "bluesky": 0.66,
     "truthsocial": 0.6,
     "polymarket": 0.5,

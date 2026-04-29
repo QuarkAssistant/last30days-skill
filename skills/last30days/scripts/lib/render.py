@@ -51,6 +51,7 @@ SOURCE_LABELS = {
     "hackernews": "Hacker News",
     "truthsocial": "Truth Social",
     "xiaohongshu": "Xiaohongshu",
+    "linkedin": "LinkedIn",
     "x": "X",
     "github": "GitHub",
     "perplexity": "Perplexity",
@@ -663,7 +664,7 @@ def render_full(report: schema.Report) -> str:
     # ALL items by source (flat dump, v2-style)
     lines.append("## All Items by Source")
     lines.append("")
-    source_order = ["reddit", "x", "youtube", "tiktok", "instagram", "threads", "pinterest",
+    source_order = ["reddit", "x", "linkedin", "youtube", "tiktok", "instagram", "threads", "pinterest",
                     "hackernews", "bluesky", "truthsocial", "polymarket", "grounding", "xiaohongshu", "github", "perplexity"]
     for source in source_order:
         items = report.items_by_source.get(source, [])
@@ -1052,6 +1053,7 @@ _FOOTER_SOURCES: list[tuple[str, str, str, str, list[tuple[str, str]]]] = [
     # (source_key,  emoji, display_name, item_word_singular, [(engagement_key, word)])
     ("reddit",      "🟠", "Reddit",       "thread",   [("score", "upvotes"), ("num_comments", "comments")]),
     ("x",           "🔵", "X",            "post",     [("likes", "likes"), ("reposts", "reposts")]),
+    ("linkedin",    "💼", "LinkedIn",     "result",   [("reactions", "reactions"), ("comments", "comments")]),
     ("youtube",     "🔴", "YouTube",      "video",    [("views", "views")]),  # transcripts appended below in _build_source_footer_lines
     ("tiktok",      "🎵", "TikTok",       "video",    [("views", "views"), ("likes", "likes")]),
     ("instagram",   "📸", "Instagram",    "reel",     [("views", "views"), ("likes", "likes")]),
@@ -1307,6 +1309,7 @@ def _format_actor(item: schema.SourceItem | None) -> str | None:
 ENGAGEMENT_DISPLAY: dict[str, list[tuple[str, str]]] = {
     "reddit":       [("score", "pts"), ("num_comments", "cmt")],
     "x":            [("likes", "likes"), ("reposts", "rt"), ("replies", "re")],
+    "linkedin":     [("reactions", "react"), ("comments", "cmt")],
     "youtube":      [("views", "views"), ("likes", "likes"), ("comments", "cmt")],
     "tiktok":       [("views", "views"), ("likes", "likes"), ("comments", "cmt")],
     "instagram":    [("views", "views"), ("likes", "likes"), ("comments", "cmt")],
@@ -1381,6 +1384,7 @@ def _top_actor_summary(source: str, items: list[schema.SourceItem]) -> str | Non
     label = {
         "reddit": "communities",
         "grounding": "domains",
+        "linkedin": "profiles/pages",
         "youtube": "channels",
         "hackernews": "domains",
     }.get(source, "voices")

@@ -19,23 +19,23 @@ ALLOWED_INTENTS = {
 }
 ALLOWED_CLUSTER_MODES = {"none", "story", "workflow", "market", "debate"}
 QUICK_SOURCE_PRIORITY = {
-    "factual": ["hackernews", "reddit", "x", "youtube"],
-    "product": ["youtube", "reddit", "x", "tiktok"],
+    "factual": ["hackernews", "reddit", "x", "linkedin", "youtube"],
+    "product": ["youtube", "reddit", "x", "linkedin", "tiktok"],
     "concept": ["hackernews", "reddit", "x", "youtube"],
-    "opinion": ["reddit", "x", "youtube", "hackernews"],
+    "opinion": ["reddit", "x", "linkedin", "youtube", "hackernews"],
     "how_to": ["youtube", "reddit", "x", "hackernews"],
-    "comparison": ["reddit", "x", "hackernews", "youtube"],
-    "breaking_news": ["x", "reddit", "hackernews", "youtube", "polymarket"],
+    "comparison": ["reddit", "x", "linkedin", "hackernews", "youtube"],
+    "breaking_news": ["x", "reddit", "linkedin", "hackernews", "youtube", "polymarket"],
     "prediction": ["polymarket", "x", "hackernews", "reddit", "youtube"],
 }
 SOURCE_PRIORITY = {
-    "factual": ["hackernews", "reddit", "x", "youtube"],
-    "product": ["youtube", "reddit", "x", "tiktok", "hackernews"],
+    "factual": ["hackernews", "reddit", "x", "linkedin", "youtube"],
+    "product": ["youtube", "reddit", "x", "linkedin", "tiktok", "hackernews"],
     "concept": ["hackernews", "reddit", "x", "youtube"],
-    "opinion": ["reddit", "x", "youtube", "hackernews"],
+    "opinion": ["reddit", "x", "linkedin", "youtube", "hackernews"],
     "how_to": ["youtube", "reddit", "x", "hackernews"],
-    "comparison": ["reddit", "x", "hackernews", "youtube"],
-    "breaking_news": ["x", "reddit", "hackernews", "youtube", "polymarket"],
+    "comparison": ["reddit", "x", "linkedin", "hackernews", "youtube"],
+    "breaking_news": ["x", "reddit", "linkedin", "hackernews", "youtube", "polymarket"],
     "prediction": ["polymarket", "x", "hackernews", "reddit", "youtube"],
 }
 SOURCE_LIMITS = {
@@ -63,6 +63,7 @@ SOURCE_CAPABILITIES = {
     "youtube": {"video", "video_longform", "discussion"},
     "tiktok": {"video", "video_shortform", "social"},
     "instagram": {"video", "video_shortform", "social"},
+    "linkedin": {"web", "reference", "link", "social", "professional"},
     "hackernews": {"discussion", "link"},
     "bluesky": {"discussion", "social"},
     "truthsocial": {"discussion", "social"},
@@ -170,7 +171,7 @@ Return JSON only with this shape:
       "label": "short label",
       "search_query": "keyword style query for search APIs",
       "ranking_query": "natural language rewrite for reranking",
-      "sources": ["reddit", "x", "grounding"],
+      "sources": ["reddit", "x", "linkedin", "grounding"],
       "weight": 1.0
     }}
   ],
@@ -503,7 +504,7 @@ def _default_source_weights(intent: str, sources: list[str]) -> dict[str, float]
             if source in base:
                 base[source] += bonus
     elif intent == "factual":
-        for source, bonus in {"reddit": 0.8, "x": 0.5}.items():
+        for source, bonus in {"reddit": 0.8, "x": 0.5, "linkedin": 0.4}.items():
             if source in base:
                 base[source] += bonus
     return base

@@ -115,6 +115,7 @@ WEB_ONLY_MESSAGES = [
 SOURCE_COMPLETION_ORDER = [
     "reddit",
     "x",
+    "linkedin",
     "youtube",
     "tiktok",
     "instagram",
@@ -129,6 +130,7 @@ SOURCE_COMPLETION_ORDER = [
 SOURCE_COMPLETION_META = {
     "reddit": ("Reddit", "thread", "threads", Colors.YELLOW),
     "x": ("X", "post", "posts", Colors.CYAN),
+    "linkedin": ("LinkedIn", "result", "results", Colors.BLUE),
     "youtube": ("YouTube", "video", "videos", Colors.RED),
     "tiktok": ("TikTok", "video", "videos", Colors.PURPLE),
     "instagram": ("Instagram", "reel", "reels", Colors.PURPLE),
@@ -173,8 +175,9 @@ def _build_nux_message(diag: dict = None) -> str:
         reddit = "✓" if "reddit" in available else "✗"
         x = "✓" if "x" in available else "✗"
         youtube = "✓" if "youtube" in available else "✗"
+        linkedin = "✓" if "linkedin" in available else "✗"
         web = "✓" if "grounding" in available else "✗"
-        status_line = f"Reddit {reddit}, X {x}, YouTube {youtube}, Web {web}"
+        status_line = f"Reddit {reddit}, X {x}, LinkedIn {linkedin}, YouTube {youtube}, Web {web}"
     else:
         status_line = "YouTube ✓, Web ✓, Reddit ✗, X ✗"
 

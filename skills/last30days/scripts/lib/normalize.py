@@ -42,6 +42,7 @@ def normalize_source_items(
         "youtube": _normalize_youtube,
         "tiktok": lambda s, i, idx, fd, td: _normalize_shortform_video(s, i, idx, fd, td, "TK", "TikTok post"),
         "instagram": lambda s, i, idx, fd, td: _normalize_shortform_video(s, i, idx, fd, td, "IG", "Instagram reel"),
+        "linkedin": _normalize_linkedin,
         "hackernews": _normalize_hackernews,
         "bluesky": lambda s, i, idx, fd, td: _normalize_microblog(s, i, idx, fd, td, "BS", "Bluesky post"),
         "truthsocial": lambda s, i, idx, fd, td: _normalize_microblog(s, i, idx, fd, td, "TS", "Truth Social post"),
@@ -432,6 +433,36 @@ def _normalize_polymarket(
             "outcome_prices": item.get("outcome_prices") or [],
             "outcomes_remaining": item.get("outcomes_remaining"),
         },
+    )
+
+
+def _normalize_linkedin(
+    source: str,
+    item: dict[str, Any],
+    index: int,
+    from_date: str,
+    to_date: str,
+) -> schema.SourceItem:
+    title = str(item.get("title") or "").strip()
+    snippet = str(item.get("snippet") or "").strip()
+    url = str(item.get("url") or "").strip()
+    metadata = item.get("metadata") or {}
+    linkedin_type = str(metadata.get("linkedin_type") or "result")
+    return _source_item(
+        item_id=str(item.get("id") or f"LI{index + 1}"),
+        source=source,
+        title=title or f"LinkedIn {linkedin_type} {index + 1}",
+        body="\n".join(part for part in [title, snippet] if part),
+        url=url,
+        author=str(item.get("author") or ""),
+        container=str(item.get("source_domain") or _domain_from_url(url) or "LinkedIn"),
+        published_at=item.get("date"),
+        date_confidence=_date_confidence(item, from_date, to_date, default="low"),
+        engagement=item.get("engagement") or {},
+        relevance_hint=item.get("relevance", 0.5),
+        why_relevant=str(item.get("why_relevant") or ""),
+        snippet=snippet,
+        metadata=metadata,
     )
 
 
