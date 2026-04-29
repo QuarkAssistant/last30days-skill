@@ -13,6 +13,7 @@ from typing import Any
 from . import (
     bird_x,
     bluesky,
+    browser_harness_x,
     dates,
     dedupe,
     entity_extract,
@@ -830,6 +831,42 @@ def _retry_thin_sources(
                 print(f"[Pipeline] Retry failed for {source}: {type(exc).__name__}: {exc}", file=sys.stderr)
 
 
+def _browser_harness_x_fallback(
+    query_text: str,
+    from_date: str,
+    to_date: str,
+    depth: str,
+    reason: str | None,
+    relevance_query: str | None = None,
+) -> tuple[list[dict], dict]:
+    if not browser_harness_x.is_available():
+        if reason:
+            raise RuntimeError(f"X backend failed and browser-harness is unavailable: {reason}")
+        raise RuntimeError("X backend failed and browser-harness is unavailable")
+    sys.stderr.write(
+        f"[X] API/CLI backend unavailable ({reason or 'unknown error'}); "
+        "trying browser-harness fallback\n"
+    )
+    result = browser_harness_x.search_x(
+        query_text,
+        from_date,
+        to_date,
+        depth=depth,
+        relevance_query=relevance_query,
+    )
+    items = browser_harness_x.parse_x_response(result, topic=query_text)
+    artifact = {
+        "label": "x",
+        "backend": "browser-harness",
+        "resultCount": len(items),
+    }
+    if result.get("url"):
+        artifact["webSearchQueries"] = [result["url"]]
+    if result.get("error"):
+        artifact["error"] = result["error"]
+    return items, artifact
+
+
 def _retrieve_stream(
     *,
     topic: str,
@@ -903,7 +940,10 @@ def _retrieve_stream(
         backend = runtime.x_search_backend or env.get_x_source(config)
         if backend == "bird":
             result = bird_x.search_x(subquery.search_query, from_date, to_date, depth=depth)
-            return bird_x.parse_bird_response(result, query=subquery.search_query), {}
+            items = bird_x.parse_bird_response(result, query=subquery.search_query)
+            if items or not result.get("error"):
+                return items, {}
+            return _browser_harness_x_fallback(subquery.search_query, from_date, to_date, depth, result.get("error"), topic)
         if backend == "xai":
             model = config.get("LAST30DAYS_X_MODEL") or config.get("XAI_MODEL_PIN") or providers.XAI_DEFAULT
             result = xai_x.search_x(
@@ -914,10 +954,18 @@ def _retrieve_stream(
                 to_date,
                 depth=depth,
             )
-            return xai_x.parse_x_response(result), {}
+            items = xai_x.parse_x_response(result)
+            if items or not result.get("error"):
+                return items, {}
+            return _browser_harness_x_fallback(subquery.search_query, from_date, to_date, depth, result.get("error"), topic)
         if backend == "xurl":
             result = xurl_x.search_x(subquery.search_query, depth=depth)
-            return xurl_x.parse_x_response(result, topic=subquery.search_query), {}
+            items = xurl_x.parse_x_response(result, topic=subquery.search_query)
+            if items or not result.get("error"):
+                return items, {}
+            return _browser_harness_x_fallback(subquery.search_query, from_date, to_date, depth, result.get("error"), topic)
+        if browser_harness_x.is_available():
+            return _browser_harness_x_fallback(subquery.search_query, from_date, to_date, depth, "No API/CLI X backend is available", topic)
         raise RuntimeError("No X backend is available.")
     if source == "youtube":
         # Use raw_topic so expand_youtube_queries() generates diverse variants
