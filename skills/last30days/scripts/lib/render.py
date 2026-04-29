@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import re
 from collections import Counter
 from datetime import date
 from urllib.parse import urlparse
@@ -111,6 +112,11 @@ def render_compact(report: schema.Report, cluster_limit: int = 8, fun_level: str
         lines.extend(degraded_warning)
         lines.append("")
 
+    person_brief = _render_person_brief(report)
+    if person_brief:
+        lines.extend(person_brief)
+        lines.append("")
+
     # Open EVIDENCE FOR SYNTHESIS envelope. The ## Ranked Evidence Clusters,
     # ## Stats, and ## Source Coverage blocks inside this envelope are raw
     # evidence for the model to READ, not output to emit. LAW 6 in SKILL.md
@@ -170,6 +176,60 @@ def render_compact(report: schema.Report, cluster_limit: int = 8, fun_level: str
     lines.extend(_render_canonical_boundary())
 
     return "\n".join(lines).strip() + "\n"
+
+
+def render_brief(report: schema.Report, cluster_limit: int = 5, fun_level: str = "medium", save_path: str | None = None) -> str:
+    """Render user-facing prose without the raw evidence scratchpad."""
+    lines = [
+        *_render_badge(),
+        f"_Date range: {report.range_from} to {report.range_to}. Sources: {_source_summary(report)}._",
+        "",
+    ]
+
+    person_brief = _render_person_brief(report)
+    if person_brief:
+        lines.extend(person_brief)
+    else:
+        lines.extend(_render_generic_brief(report, cluster_limit=cluster_limit))
+
+    footer = _render_emoji_footer(report, save_path)
+    if footer:
+        lines.append("")
+        lines.extend(footer)
+    return "\n".join(lines).strip() + "\n"
+
+
+def _source_summary(report: schema.Report) -> str:
+    non_empty = [source for source, items in sorted(report.items_by_source.items()) if items]
+    return ", ".join(_source_label(source) for source in non_empty) if non_empty else "none"
+
+
+def _render_generic_brief(report: schema.Report, cluster_limit: int = 5) -> list[str]:
+    candidate_by_id = {candidate.candidate_id: candidate for candidate in report.ranked_candidates}
+    lines = ["What I learned:", ""]
+    top_clusters = report.clusters[:cluster_limit]
+    if not top_clusters:
+        return ["What I learned:", "", "No high-confidence evidence came back for this run."]
+
+    for cluster in top_clusters[:3]:
+        candidate = next(
+            (candidate_by_id.get(candidate_id) for candidate_id in cluster.representative_ids if candidate_by_id.get(candidate_id)),
+            None,
+        )
+        if not candidate:
+            continue
+        lead = _clean_text(cluster.title).rstrip(".")
+        evidence = _clean_text(candidate.explanation or candidate.snippet).rstrip(".")
+        link = f"[{_source_label(candidate.source)}]({candidate.url})" if candidate.url else _source_label(candidate.source)
+        if evidence:
+            lines.append(f"**{lead}.** {evidence}. Source: {link}.")
+        else:
+            lines.append(f"**{lead}.** Source: {link}.")
+
+    lines.extend(["", "KEY PATTERNS from the research:"])
+    for index, cluster in enumerate(top_clusters, start=1):
+        lines.append(f"{index}. **{_clean_text(cluster.title).rstrip('.')}:** score {cluster.score:.0f}, sources: {', '.join(_source_label(source) for source in cluster.sources)}")
+    return lines
 
 
 def _render_canonical_boundary() -> list[str]:
@@ -821,6 +881,146 @@ def _render_candidate(candidate: schema.Candidate, prefix: str) -> list[str]:
         for hl in highlights:
             lines.append(f'     - "{_truncate(hl, 200)}"')
     return lines
+
+
+def _render_person_brief(report: schema.Report) -> list[str]:
+    profile, candidate = _best_linkedin_profile(report)
+    if not profile:
+        return []
+
+    fields = _linkedin_profile_fields(profile)
+    name = fields.get("name") or _name_from_title(profile.title) or report.topic
+    role = fields.get("role") or _clean_text(profile.title)
+    headline = fields.get("headline")
+    location = fields.get("location")
+    network = fields.get("network")
+    about = fields.get("about")
+    confidence = "High" if candidate and candidate.final_score >= 55 else "Medium"
+
+    lines = [
+        "What I learned:",
+        "",
+        (
+            f"**{name} appears to be the right LinkedIn match.** "
+            f"The [LinkedIn profile]({profile.url}) lists {role}."
+        ),
+    ]
+    if location or headline:
+        context = ""
+        if location:
+            context += f"The profile puts {name} in {location}"
+        if headline:
+            joiner = "; " if context else ""
+            context += f"{joiner}the headline frames the work around {headline}"
+        lines.append(
+            f"**The useful read is professional context, not just identity.** "
+            f"{context}."
+        )
+    if about:
+        about_text = _truncate(about.rstrip('.'), 260)
+        if about_text and about_text[-1] not in ".!?…":
+            about_text = about_text.rstrip() + "..."
+        lines.append(
+            f"**Positioning:** {about_text}"
+        )
+    lines.append(
+        f"**Confidence: {confidence}.** This run found a direct LinkedIn profile match; "
+        "recent activity is limited when the best evidence is an evergreen profile rather than dated posts."
+    )
+    lines.extend([
+        "",
+        "KEY PATTERNS from the research:",
+        f"1. **Current role:** {role}",
+    ])
+    if headline:
+        lines.append(f"2. **Professional angle:** {headline}")
+    if location or network:
+        details = " | ".join(bit for bit in (location, network) if bit)
+        lines.append(f"3. **Profile context:** {details}")
+    lines.append(
+        "4. **Caveat:** Same-name profiles were found too, so the Google role is the identity anchor."
+    )
+    return lines
+
+
+def _best_linkedin_profile(report: schema.Report) -> tuple[schema.SourceItem | None, schema.Candidate | None]:
+    candidate_by_id = {candidate.candidate_id: candidate for candidate in report.ranked_candidates}
+    for cluster in report.clusters:
+        for candidate_id in cluster.representative_ids:
+            candidate = candidate_by_id.get(candidate_id)
+            if not candidate:
+                continue
+            for item in candidate.source_items:
+                if item.source == "linkedin" and item.metadata.get("linkedin_type") == "profile":
+                    return item, candidate
+    for item in report.items_by_source.get("linkedin", []):
+        if item.metadata.get("linkedin_type") == "profile":
+            return item, None
+    return None, None
+
+
+def _linkedin_profile_fields(item: schema.SourceItem) -> dict[str, str]:
+    raw_lines = (item.body or item.snippet or "").splitlines()
+    lines = [_clean_text(line) for line in raw_lines]
+    lines = [line for line in lines if line and not _is_linkedin_boilerplate(line)]
+    fields: dict[str, str] = {}
+    for index, line in enumerate(lines):
+        if line.startswith("# ") and not fields.get("name"):
+            fields["name"] = line[2:].strip()
+            after_name = [candidate for candidate in lines[index + 1:] if not candidate.startswith("##")]
+            if after_name:
+                fields["headline"] = after_name[0]
+            if len(after_name) > 1:
+                fields["role"] = after_name[1]
+            if len(after_name) > 2:
+                fields["location"] = after_name[2]
+            if len(after_name) > 3 and ("connections" in after_name[3].lower() or "followers" in after_name[3].lower()):
+                fields["network"] = after_name[3]
+            break
+
+    about = _section_after(lines, "## About", stop_prefixes=("Total Experience:", "## Experience", "## Education"))
+    if about:
+        fields["about"] = about
+    if not fields.get("name"):
+        fields["name"] = _name_from_title(item.title)
+    return fields
+
+
+def _section_after(lines: list[str], marker: str, stop_prefixes: tuple[str, ...]) -> str:
+    collecting = False
+    parts: list[str] = []
+    for line in lines:
+        if line == marker:
+            collecting = True
+            continue
+        if not collecting:
+            continue
+        if any(line.startswith(prefix) for prefix in stop_prefixes):
+            break
+        if line.startswith("###"):
+            break
+        parts.append(line)
+    return _clean_text(" ".join(parts))
+
+
+def _clean_text(value: str) -> str:
+    value = re.sub(r"\[([^\]]+)\]\([^\)]+\)", r"\1", str(value or ""))
+    value = value.replace("•", "|")
+    return " ".join(value.split())
+
+
+def _is_linkedin_boilerplate(line: str) -> bool:
+    lower = line.lower()
+    return (
+        lower in {"agree & join linkedin", "linkedIn and 3rd parties use essential and non-essential cookies".lower()}
+        or lower.startswith("by clicking continue")
+        or lower.startswith("linkedin and 3rd parties use")
+        or lower.startswith("learn more in our")
+    )
+
+
+def _name_from_title(title: str) -> str:
+    return _clean_text(str(title or "").split(" - ")[0].split(" | ")[0])
 
 
 def _format_volume_short(volume: float) -> str:

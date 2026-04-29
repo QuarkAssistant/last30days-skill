@@ -118,6 +118,92 @@ class RenderV3Tests(unittest.TestCase):
         text = render.render_compact(report)
         self.assertIn("## Source Errors", text)
 
+    def test_render_compact_includes_linkedin_person_brief(self):
+        item = schema.SourceItem(
+            item_id="li1",
+            source="linkedin",
+            title="Amanda Dong - sustainability | procurement & supply chain - LinkedIn",
+            body=(
+                "# Amanda Dong\n\n"
+                "sustainability | procurement & supply chain | energy transition | circular economy champion\n\n"
+                "Program Manager, Net Zero Supplier Sustainability at [Google](https://www.linkedin.com/company/google)\n\n"
+                "Houston, Texas, United States (US)\n\n"
+                "500 connections • 1,125 followers\n\n"
+                "## About\n\n"
+                "Purpose-driven leader with extensive global procurement experience.\n\n"
+                "## Experience\n"
+            ),
+            url="https://www.linkedin.com/in/amandamdong",
+            container="www.linkedin.com",
+            snippet="Program Manager, Net Zero Supplier Sustainability at Google",
+            metadata={"linkedin_type": "profile"},
+        )
+        candidate = schema.Candidate(
+            candidate_id="li-c1",
+            item_id="li1",
+            source="linkedin",
+            title=item.title,
+            url=item.url,
+            snippet=item.snippet,
+            subquery_labels=["profile"],
+            native_ranks={"profile:linkedin": 1},
+            local_relevance=0.95,
+            freshness=0,
+            engagement=None,
+            source_quality=0.72,
+            rrf_score=0.02,
+            final_score=63,
+            sources=["linkedin"],
+            source_items=[item],
+        )
+        cluster = schema.Cluster(
+            cluster_id="cluster-li",
+            title=item.title,
+            candidate_ids=["li-c1"],
+            representative_ids=["li-c1"],
+            sources=["linkedin"],
+            score=63,
+        )
+        report = schema.Report(
+            topic="Amanda Dong Google",
+            range_from="2026-03-30",
+            range_to="2026-04-29",
+            generated_at="2026-04-29T00:00:00+00:00",
+            provider_runtime=schema.ProviderRuntime(
+                reasoning_provider="gemini",
+                planner_model="gemini-3.1-flash-lite-preview",
+                rerank_model="gemini-3.1-flash-lite-preview",
+            ),
+            query_plan=schema.QueryPlan(
+                intent="factual",
+                freshness_mode="strict_recent",
+                cluster_mode="none",
+                raw_topic="Amanda Dong Google",
+                subqueries=[schema.SubQuery(label="profile", search_query="Amanda Dong Google", ranking_query="Who is Amanda Dong at Google?", sources=["linkedin"])],
+                source_weights={"linkedin": 1.0},
+            ),
+            clusters=[cluster],
+            ranked_candidates=[candidate],
+            items_by_source={"linkedin": [item]},
+            errors_by_source={},
+        )
+
+        text = render.render_compact(report)
+
+        self.assertIn("What I learned:", text)
+        self.assertIn("**Amanda Dong appears to be the right LinkedIn match.**", text)
+        self.assertIn("[LinkedIn profile](https://www.linkedin.com/in/amandamdong)", text)
+        self.assertIn("Program Manager, Net Zero Supplier Sustainability at Google", text)
+        self.assertIn("KEY PATTERNS from the research:", text)
+        self.assertLess(text.index("What I learned:"), text.index("<!-- EVIDENCE FOR SYNTHESIS:"))
+
+        brief = render.render_brief(report)
+        self.assertIn("What I learned:", brief)
+        self.assertIn("Amanda Dong appears to be the right LinkedIn match", brief)
+        self.assertIn("✅ All agents reported back!", brief)
+        self.assertNotIn("## Ranked Evidence Clusters", brief)
+        self.assertNotIn("<!-- EVIDENCE FOR SYNTHESIS:", brief)
+
 
 class OutputEnvelopeTests(unittest.TestCase):
     """LAW 6 envelope comments: scope "pass through verbatim" unambiguously.
