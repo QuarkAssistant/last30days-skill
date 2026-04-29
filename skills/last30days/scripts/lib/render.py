@@ -927,6 +927,9 @@ def _render_person_brief(report: schema.Report) -> list[str]:
         f"**Confidence: {confidence}.** This run found a direct LinkedIn profile match; "
         "recent activity is limited when the best evidence is an evergreen profile rather than dated posts."
     )
+    coverage = _person_search_coverage(report)
+    if coverage:
+        lines.append(f"**Search coverage:** {coverage}")
     lines.extend([
         "",
         "KEY PATTERNS from the research:",
@@ -941,6 +944,24 @@ def _render_person_brief(report: schema.Report) -> list[str]:
         "4. **Caveat:** Same-name profiles were found too, so the Google role is the identity anchor."
     )
     return lines
+
+
+def _person_search_coverage(report: schema.Report) -> str:
+    if not report.query_plan or not report.query_plan.subqueries:
+        return ""
+    counts: Counter[str] = Counter()
+    for candidate in report.ranked_candidates:
+        for label in candidate.subquery_labels:
+            counts[label] += 1
+    parts: list[str] = []
+    for subquery in report.query_plan.subqueries:
+        label = _clean_text(subquery.label.replace("_", " "))
+        count = counts.get(subquery.label, 0)
+        if count:
+            parts.append(f"{label} returned {count} usable LinkedIn match{'es' if count != 1 else ''}")
+        else:
+            parts.append(f"{label} returned no usable LinkedIn matches")
+    return "; ".join(parts) + "."
 
 
 def _best_linkedin_profile(report: schema.Report) -> tuple[schema.SourceItem | None, schema.Candidate | None]:
