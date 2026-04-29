@@ -195,7 +195,7 @@ class RenderV3Tests(unittest.TestCase):
         self.assertIn("[LinkedIn profile](https://www.linkedin.com/in/amandamdong)", text)
         self.assertIn("Program Manager, Net Zero Supplier Sustainability at Google", text)
         self.assertIn("Search coverage:", text)
-        self.assertIn("profile returned 1 usable LinkedIn match", text)
+        self.assertIn("profile returned 1 ranked result", text)
         self.assertIn("KEY PATTERNS from the research:", text)
         self.assertLess(text.index("What I learned:"), text.index("<!-- EVIDENCE FOR SYNTHESIS:"))
 

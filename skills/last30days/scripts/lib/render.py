@@ -930,6 +930,9 @@ def _render_person_brief(report: schema.Report) -> list[str]:
     coverage = _person_search_coverage(report)
     if coverage:
         lines.append(f"**Search coverage:** {coverage}")
+    other_sources = _person_other_source_summary(report)
+    if other_sources:
+        lines.append(f"**Other source results:** {other_sources}")
     lines.extend([
         "",
         "KEY PATTERNS from the research:",
@@ -958,10 +961,48 @@ def _person_search_coverage(report: schema.Report) -> str:
         label = _clean_text(subquery.label.replace("_", " "))
         count = counts.get(subquery.label, 0)
         if count:
-            parts.append(f"{label} returned {count} usable LinkedIn match{'es' if count != 1 else ''}")
+            parts.append(f"{label} returned {count} ranked result{'s' if count != 1 else ''}")
         else:
-            parts.append(f"{label} returned no usable LinkedIn matches")
+            parts.append(f"{label} returned no ranked results")
     return "; ".join(parts) + "."
+
+
+def _person_other_source_summary(report: schema.Report) -> str:
+    non_linkedin = {
+        source: items
+        for source, items in sorted(report.items_by_source.items())
+        if source != "linkedin" and items
+    }
+    if not non_linkedin:
+        return ""
+    candidates_by_source: dict[str, list[schema.Candidate]] = {}
+    for candidate in sorted(report.ranked_candidates, key=lambda c: c.final_score, reverse=True):
+        for source in schema.candidate_sources(candidate):
+            candidates_by_source.setdefault(source, []).append(candidate)
+
+    summaries: list[str] = []
+    for source, items in non_linkedin.items():
+        top = candidates_by_source.get(source, [None])[0]
+        label = _source_label(source)
+        count = len(items)
+        title = _clean_text(top.title) if top else _clean_text(items[0].title)
+        note = _source_relevance_note(top)
+        summaries.append(
+            f"{label} returned {count} item{'s' if count != 1 else ''}"
+            f" (top: {title}{'; ' + note if note else ''})"
+        )
+    return "; ".join(summaries) + "."
+
+
+def _source_relevance_note(candidate: schema.Candidate | None) -> str:
+    if not candidate:
+        return ""
+    text = _clean_text(candidate.explanation or "").lower()
+    if "irrelevant" in text or "different person" in text or "does not match" in text:
+        return "off-target"
+    if "does not confirm" in text or "lacks definitive" in text or "not confirm" in text:
+        return "unconfirmed identity link"
+    return ""
 
 
 def _best_linkedin_profile(report: schema.Report) -> tuple[schema.SourceItem | None, schema.Candidate | None]:
